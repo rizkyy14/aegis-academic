@@ -33,7 +33,9 @@
         <div class="md:col-span-5 bg-white border border-slate-200/90 rounded-2xl p-6 shadow-sm flex flex-col justify-between">
             <div>
                 <h2 class="text-sm font-bold text-slate-900 mb-1">Buat Tagihan Baru</h2>
-                <p class="text-xs text-slate-500 mb-4">Tarif UKT/SPP per semester: <strong class="text-slate-800">Rp 3.500.000</strong></p>
+                <p class="text-xs text-slate-500 mb-4">
+    Tarif UKT/SPP Anda: <strong class="text-slate-800">Rp {{ number_format($uktNominal, 0, ',', '.') }}</strong> / semester
+</p>
 
                 <div id="spp-error" class="hidden mb-3 p-3 rounded-xl bg-red-50 border border-red-200 text-red-600 text-xs font-medium"></div>
 

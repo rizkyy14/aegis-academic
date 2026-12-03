@@ -21,8 +21,8 @@
                 
                 <!-- Kiri: Logo AEGIS + Menu Navigasi -->
                 <div class="flex items-center gap-8">
-                    <a href="{{ route('dashboard') }}" class="flex items-center gap-2.5 bg-white/95 px-2.5 py-1 rounded-lg">
-                        <img src="{{ asset('images/aegis-transparent.png') }}" alt="AEGIS" class="h-7 w-auto object-contain">
+                    <a href="{{ route('dashboard') }}" class="flex items-center gap-2.5 px-2.5 py-1 rounded-lg">
+                        <img src="{{ asset('images/aegis-panjang.png') }}" alt="AEGIS" class="h-7 invert w-auto object-contain">
                     </a>
 
                     <!-- Menu Desktop -->

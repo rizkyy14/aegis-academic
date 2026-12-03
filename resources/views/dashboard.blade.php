@@ -105,13 +105,13 @@
             <a href="{{ route('profil') }}" class="bg-white border border-slate-200/90 p-5 rounded-2xl shadow-sm hover:border-indigo-400 transition">
                 <span class="text-xs font-semibold text-indigo-600 bg-indigo-50 px-2.5 py-1 rounded-lg">Biodata Lengkap</span>
                 <h3 class="font-bold text-slate-900 mt-3">Profil Mahasiswa</h3>
-                <p class="text-xs text-slate-500 mt-1">Lihat NIK, No. HP & Alamat (AES-256)</p>
+                <p class="text-xs text-slate-500 mt-1">Lihat NIK, No. HP & Alamat )</p>
             </a>
 
             <a href="{{ route('matkul.nilai') }}" class="bg-white border border-slate-200/90 p-5 rounded-2xl shadow-sm hover:border-indigo-400 transition">
                 <span class="text-xs font-semibold text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-lg">Akademik</span>
                 <h3 class="font-bold text-slate-900 mt-3">Nilai Mata Kuliah</h3>
-                <p class="text-xs text-slate-500 mt-1">Validasi integritas SHA-256</p>
+                <p class="text-xs text-slate-500 mt-1">Validasi integritas</p>
             </a>
 
             <a href="{{ route('spp.index') }}" class="bg-white border border-slate-200/90 p-5 rounded-2xl shadow-sm hover:border-indigo-400 transition">

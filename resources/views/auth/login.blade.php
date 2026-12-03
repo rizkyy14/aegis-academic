@@ -105,7 +105,7 @@
                 <form id="form-step-1" class="space-y-4">
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1.5">User ID (NIM / NIP / ID)</label>
-                        <input type="text" id="username" value="2405102001" required
+                        <input type="text" id="username" required
                             placeholder="Masukkan NIM / NIP / ID"
                             class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition">
                     </div>
@@ -113,7 +113,7 @@
                     <div>
                         <label class="block text-xs font-semibold text-slate-700 mb-1.5">Password</label>
                         <div class="relative">
-                            <input type="password" id="password" value="MhsAegis#2026" required
+                            <input type="password" id="password" required
                                 placeholder="••••••••"
                                 class="w-full pl-4 pr-11 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 transition">
                             
@@ -219,6 +219,17 @@
             alertBox.textContent = message;
         }
 
+        // Hitung rasio posisi hidung terhadap mata kiri & kanan untuk verifikasi gerakan kepala 3D (anti-foto)
+        function getYawRatio(landmarks) {
+            const nose = landmarks.getNose()[3];
+            const leftEye = landmarks.getLeftEye()[0];
+            const rightEye = landmarks.getRightEye()[3];
+
+            const distLeft = Math.abs(nose.x - leftEye.x);
+            const distRight = Math.abs(rightEye.x - nose.x);
+            return distLeft / (distRight + 0.001);
+        }
+
         // Handle Submit Tahap 1
         document.getElementById('form-step-1').addEventListener('submit', async (e) => {
             e.preventDefault();
@@ -257,7 +268,7 @@
 
                 if (data.status === 'require_2fa') {
                     storedDescriptor = new Float32Array(data.descriptor);
-                    document.getElementById('welcome-2fa-text').textContent = `Halo ${data.nama}, hadapkan wajah ke kamera.`;
+                    document.getElementById('welcome-2fa-text').textContent = `Halo ${data.nama}, hadap depan lalu tolehkan kepala.`;
                     
                     document.getElementById('form-step-1').classList.add('hidden');
                     document.getElementById('panel-step-2').classList.remove('hidden');
@@ -275,7 +286,7 @@
             }
         });
 
-        // Jalankan Pemindaian Wajah di Tahap 2
+        // Jalankan Pemindaian Wajah + 3D Head-Turn Liveness Detection di Tahap 2
         async function startFaceVerification() {
             const statusText = document.getElementById('scan-status');
             const video = document.getElementById('webcam');
@@ -291,16 +302,37 @@
                 }
 
                 statusText.textContent = 'Menyalakan kamera...';
-                const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 320, height: 240 } });
+                const stream = await navigator.mediaDevices.getUserMedia({ video: { width: 480, height: 360 } });
                 video.srcObject = stream;
 
-                const detectorOptions = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.6 });
+                const detectorOptions = new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 });
 
                 video.addEventListener('play', () => {
-                    statusText.textContent = 'Memindai wajah...';
+                    statusText.textContent = 'Memindai wajah & posisi kepala...';
                     let mismatchCount = 0;
-                    const maxAttempts = 8;
+                    let livenessTicks = 0;
+                    const maxAttempts = 10;
+                    const maxLivenessTicks = 50; // ~15 detik untuk menoleh
+                    let stepCenter = false;
+                    let stepTurned = false;
                     let isFinished = false;
+
+                    const rejectAccess = async (statusMsg, alertMsg) => {
+                        isFinished = true;
+                        clearInterval(scanInterval);
+                        stream.getTracks().forEach(track => track.stop());
+
+                        statusText.classList.remove('animate-pulse', 'text-indigo-600', 'text-amber-600');
+                        statusText.classList.add('text-red-600', 'font-bold');
+                        statusText.textContent = statusMsg;
+
+                        await fetch('/login/log-2fa-failed', {
+                            method: 'POST',
+                            headers: { 'X-CSRF-TOKEN': csrfToken }
+                        });
+
+                        showAlert(alertMsg);
+                    };
 
                     scanInterval = setInterval(async () => {
                         if (isFinished) return;
@@ -313,14 +345,47 @@
                         if (detection && !isFinished) {
                             const distance = faceapi.euclideanDistance(detection.descriptor, storedDescriptor);
 
-                            if (distance < 0.43) {
+                            if (distance < 0.45) {
+                                const ratio = getYawRatio(detection.landmarks);
+
+                                // Langkah 1: Wajah menghadap lurus ke depan dulu
+                                if (!stepCenter) {
+                                    if (ratio >= 0.70 && ratio <= 1.40) {
+                                        stepCenter = true;
+                                    } else {
+                                        statusText.textContent = 'Hadapkan wajah lurus ke depan terlebih dahulu...';
+                                        return;
+                                    }
+                                }
+
+                                // Langkah 2: Tolehkan kepala sedikit ke kiri atau kanan
+                                if (stepCenter && (ratio < 0.52 || ratio > 1.90)) {
+                                    stepTurned = true;
+                                }
+
+                                if (!stepTurned) {
+                                    livenessTicks++;
+                                    statusText.classList.remove('text-indigo-600');
+                                    statusText.classList.add('text-amber-600', 'font-semibold');
+                                    statusText.textContent = `Wajah cocok! TOLEHKAN kepala ke kiri/kanan (${Math.ceil((maxLivenessTicks - livenessTicks) * 0.3)}d)...`;
+
+                                    if (livenessTicks >= maxLivenessTicks) {
+                                        await rejectAccess(
+                                            'Liveness Gagal (Foto Statis Terdeteksi).',
+                                            'Akses Ditolak: Tidak ada pergerakan 3D wajah terdeteksi (anti-spoofing).'
+                                        );
+                                    }
+                                    return;
+                                }
+
+                                // Wajah cocok DAN lolos 3D Head-Turn Liveness
                                 isFinished = true;
                                 clearInterval(scanInterval);
                                 stream.getTracks().forEach(track => track.stop());
                                 
-                                statusText.classList.remove('animate-pulse', 'text-indigo-600');
+                                statusText.classList.remove('animate-pulse', 'text-indigo-600', 'text-amber-600');
                                 statusText.classList.add('text-emerald-600', 'font-bold');
-                                statusText.textContent = `Wajah Terverifikasi! (Skor jarak: ${distance.toFixed(2)})`;
+                                statusText.textContent = `Liveness 3D & Wajah Terverifikasi! (Skor: ${distance.toFixed(2)})`;
 
                                 const res = await fetch('/login/complete-2fa', {
                                     method: 'POST',
@@ -335,24 +400,14 @@
                                 statusText.textContent = `Wajah tidak cocok (${mismatchCount}/${maxAttempts}) — Jarak: ${distance.toFixed(2)}`;
 
                                 if (mismatchCount >= maxAttempts) {
-                                    isFinished = true;
-                                    clearInterval(scanInterval);
-                                    stream.getTracks().forEach(track => track.stop());
-
-                                    statusText.classList.remove('animate-pulse', 'text-indigo-600');
-                                    statusText.classList.add('text-red-600', 'font-bold');
-                                    statusText.textContent = 'Verifikasi Biometrik Ditolak.';
-
-                                    await fetch('/login/log-2fa-failed', {
-                                        method: 'POST',
-                                        headers: { 'X-CSRF-TOKEN': csrfToken }
-                                    });
-
-                                    showAlert('Akses Ditolak: Wajah tidak cocok dengan pemilik akun. Silakan ulangi login.');
+                                    await rejectAccess(
+                                        'Verifikasi Biometrik Ditolak.',
+                                        'Akses Ditolak: Wajah tidak cocok dengan pemilik akun. Silakan ulangi login.'
+                                    );
                                 }
                             }
                         }
-                    }, 500);
+                    }, 300);
                 });
             } catch (err) {
                 statusText.textContent = 'Gagal mengakses kamera. Pastikan izin kamera aktif.';
